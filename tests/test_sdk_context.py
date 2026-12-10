@@ -90,3 +90,77 @@ def test_chinese_configuration_schema_and_existing_values():
     for section in schema['sections'].values():
         assert re.search(r'[\u4e00-\u9fff]',section['title'])
         assert all(re.search(r'[\u4e00-\u9fff]',field['label']) for field in section['fields'].values())
+
+
+@pytest.mark.asyncio
+async def test_host_1_4_10_hook_payload_without_binary_and_unmodified_kwargs(tmp_path):
+    """Host 1.4.10 omits binary_data_base64 on chat.receive.after_process and tracks modified kwargs."""
+    calls = []
+
+    async def rpc(method, plugin_id, payload, **kwargs):
+        calls.append(payload)
+        return {'success': True, 'sent': True, 'message_id': 'receipt-1410'}
+
+    p = create_plugin()
+    p.set_plugin_config({})
+    p._ctx = PluginContext(
+        'github.sora-maru.apis',
+        rpc_call=rpc,
+        paths=PluginPaths(data_dir=tmp_path / 'data', runtime_dir=tmp_path / 'runtime'),
+    )
+    await p.on_load()
+    try:
+        captured_params = {}
+        p.core.api_mgr.add_entries([
+            {
+                'name': '图文引用测试',
+                'url': 'https://example.com/1410',
+                'params': {'q': ''},
+                'keywords': ['^图文测试$'],
+            }
+        ])
+
+        async def fetch(entry, **kwargs):
+            captured_params.update(entry.updated_params or {})
+            return DataResource(DataType.TEXT, '图文引用测试', text='1.4.10-ok')
+
+        p.core.data_service.fetch = fetch
+        # Matches PluginMessageUtils._session_message_to_dict(message, include_binary_data=False)
+        message = {
+            'message_id': 'ctx-1410',
+            'timestamp': '1765330000.0',
+            'platform': 'qq',
+            'account_id': 'bot-1410',
+            'scope': 'account-1410',
+            'session_id': 'session-1410',
+            'is_mentioned': True,
+            'is_at': True,
+            'is_emoji': False,
+            'is_picture': True,
+            'is_command': False,
+            'is_notify': False,
+            'processed_plain_text': '图文测试',
+            'raw_message': [
+                {'type': 'image', 'data': '图', 'hash': 'deadbeef'},
+                {'type': 'reply', 'data': {'target_message_id': 'r1', 'target_message_content': '引用内容'}},
+                {'type': 'at', 'data': {'target_user_id': 'bot-1410', 'target_user_nickname': '麦麦', 'target_user_cardname': ''}},
+                {'type': 'text', 'data': ' 图文测试 '},
+            ],
+            'message_info': {
+                'user_info': {'user_id': 'user-1410', 'user_nickname': '测试用户'},
+                'group_info': {'group_id': 'group-1410'},
+            },
+        }
+        result = await p.on_message(message=message)
+        assert result == {'action': 'abort', 'custom_result': {'reason': '消息已由 API 聚合插件接管'}}
+        assert 'modified_kwargs' not in result
+        await asyncio.gather(*list(p.tasks))
+        assert captured_params == {'q': '引用内容'}
+        assert any(
+            payload['capability'] == 'send.text'
+            and payload['args'].get('stream_id') == 'session-1410'
+            and payload['args'].get('text') == '1.4.10-ok'
+            for payload in calls
+        )
+    finally:
+        await p.on_unload()

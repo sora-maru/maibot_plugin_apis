@@ -1,6 +1,20 @@
 # 验证记录
 
-日期：2026-11-20。版本：1.0.7，插件 ID：`github.sora-maru.apis`。
+日期：2026-12-10。版本：1.0.8，插件 ID：`github.sora-maru.apis`。
+
+## 1.0.8 最新版 Host/SDK/WebUI/适配器适配验证
+
+- 2026-12-10 实时核对 GitHub latest Release 与 PyPI，最新正式版为 **MaiBot v1.4.10**（提交 `7be744c3a5fed7339e7db9933aca38a8262c4721`，2026-12-07 UTC 发布，pyproject 声明 Python ≥3.12、`maibot-plugin-sdk>=2.23.0`、`maibot-dashboard==1.10.10`）、**maibot-plugin-sdk 2.24.0**（2026-12-09 UTC 上传 PyPI）、**maibot-dashboard 1.10.10**（2026-12-07 UTC 上传 PyPI）以及 **OneBot 适配器 v1.3.3**（提交 `bc3e98d1bae330d8e6ef633ad4bf14b3d727b883`，2026-11-21 UTC 发布，`_manifest.json` 仍允许 Host 1.4.4–1.4.99、SDK 2.19.0–2.98.99，稳定 ID 为 `maibot-team.snowluma-adapter`）。
+- 逐项审查 1.4.7→1.4.10、2.23.0→2.24.0、1.10.7→1.10.10 与 1.3.1→1.3.3 差异：SDK 2.24.0 仅新增 `ToolCapability` 内置工具禁用规则接口；Host 1.4.10 在 `chat.receive.after_process` 改为传递 `include_binary_data=False` 消息载荷并追踪 `HookDispatchResult.modified`，WebUI Schema 2 新增 `PureWindowsPath` 入口校验，ZIP 安装新增 `overwrite=True` 覆盖安装；Dashboard 1.10.10 保留相同自定义页面 SDK 与 CSP，并将 `layout="viewport"` 的 iframe 容器升级为 `min-h-0 flex-1` 弹性占满；适配器 1.3.2/1.3.3 仅修复合并转发入站与跨会话记录，出站媒体编码器未变更。
+- 在三个独立隔离环境分别使用真实 **SDK 2.24.0**、**SDK 2.23.0** 和 **SDK 2.16.0** 运行全量测试，**各 68 项全部通过**。新增覆盖 Host 1.4.10 无二进制图片载荷的图文+引用触发、引用参数补全、阻塞接管原因及不返回 `modified_kwargs`。
+- 直接加载 MaiBot **v1.4.10** 原版 `ManifestValidator`、`VersionComparator`、`load_webui_extension`、`HookDispatcher._merge_blocking_result` 及 `RuntimeCoreCapabilityMixin`（仅模拟最终平台 `send_service`）：验证 1.4.10/2.24.0 与 1.3.16/2.16.0 范围、适配器 1.3.3 依赖匹配、12 个私有页面 API、阻塞 `chat.receive.after_process` 中止原因与 `modified=False`，以及四类消息（文本/图片/语音/视频）请求参数与回执解包全部通过。
+- 直接加载适配器 **v1.3.3** 原版 `QQOutboundSegmentEncoder`，按 Host 1.4.10 `send_service._build_message_sequence_from_custom_message` 的实际输出结构核验语音/视频 Base64 正确转为 OneBot `record`/`video` 消息段。
+- 从实际安装的 **maibot-dashboard 1.10.10 wheel** 提取原版自定义页面 SDK 与 CSP，按 1.10.10 的 `flex-1 min-h-0` 容器与 `sandbox="allow-scripts allow-forms"` iframe 对接真实插件后端，在真实 Chromium 浏览器验证桌面 `1440×1000`（iframe `1416×936`）与矮手机 `390×480`（iframe `366×416`）：621 条 API 与 6 个站点加载正常，站点开关联动、API 多选批量启停、关键词筛选、删除确认弹窗边界（关闭与取消按钮全部在视口内）及 `Esc` 关闭均通过，无整页横向溢出，0 条 JavaScript 异常或控制台错误。
+- 使用 MaiBot v1.4.10 原版 ZIP 安装检查逻辑（`_archive_entries` 与 `ManifestValidator`）校验 `maibot_plugin_apis-1.0.8.zip`，CRC 与源码逐文件字节一致性全部通过。默认 621 条接口与 6 个站点未重新采集外站数据。
+
+**验证边界：**尚未部署到真实 MaiBot/QQ 实例，未执行真实 QQ 平台消息收发回执，也未逐个实测全部 621 个第三方业务接口。配置值继续保留，升级无需覆盖默认池。
+
+官方证据：[MaiBot 1.4.10 Release](https://github.com/Mai-with-u/MaiBot/releases/tag/v1.4.10)、[该版本 pyproject](https://github.com/Mai-with-u/MaiBot/blob/v1.4.10/pyproject.toml)、[适配器 1.3.3 Release](https://github.com/Mai-with-u/MaiBot-SnowLuma-Adapter/releases/tag/v1.3.3)、[SDK 2.24.0](https://pypi.org/project/maibot-plugin-sdk/2.24.0/)、[WebUI 1.10.10](https://pypi.org/project/maibot-dashboard/1.10.10/)。
 
 ## 1.0.7 新版 Host 适配验证
 
@@ -82,7 +96,7 @@
 - **尚未部署到真实 MaiBot 实例，也没有真实 QQ 消息发送或回执。** 会话/发送能力在功能测试中模拟；编码器契约验证不能代替 SnowLuma 和 QQ 的运行测试。
 - 功能测试只使用本机回环 HTTP 服务；来源检查请求了真实公开首页、目录和文档，**未对内置 621 个第三方 API 逐个执行实际业务测试**。需要密钥的站点仍需用户自行配置，免费 API 失效、网络受限、返回格式变化等情况仍可能发生。
 - 视频/语音可能受到 QQ 风控、媒体编码、时长、大小、适配器和客户端能力限制。本地验证不保证所有媒体都能发送成功。
-- 当前验证组合为 MaiBot 1.4.7 / SDK 2.23 / 适配器 1.3.1，以及兼容回归组合 1.3.16 / 2.16 / 1.1.9；没有运行其他 Host 或平台组合。
+- 当前验证组合为 MaiBot 1.4.10 / SDK 2.24.0 / WebUI 1.10.10 / 适配器 1.3.3，历史兼容回归组合涵盖 1.4.7 / 2.23.0 / 1.3.1 与 1.3.16 / 2.16.0 / 1.1.9；没有运行其他 Host 或平台组合。
 - 原上游 3.1.2 未提供定时触发和被 @ 用户自动参数补全，本版未新增这两项功能。
 - 源码发布目标为 `https://github.com/sora-maru/maibot_plugin_apis`。本验证记录不代表已发布 GitHub Release 或通过官方市场审核；具体推送结果以 Git 远端提交核验为准。
 

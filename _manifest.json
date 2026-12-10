@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "id": "github.sora-maru.apis",
-  "version": "1.0.7",
+  "version": "1.0.8",
   "name": "API 聚合",
   "plugin_type": "extension",
   "description": "关键词调用各类实用与娱乐 API，支持文字、图片、视频和语音，提供接口管理、批量测试与本地缓存。",
