@@ -1,5 +1,11 @@
 # 更新记录
 
+## 1.0.9 — 2026-12-21
+
+- 适配并核验最新正式版 **MaiBot 1.5.0 / Plugin SDK 2.24.0 / WebUI 1.10.12**；Host 兼容范围扩展为 `1.3.16–1.5.99`，保留旧版 MaiBot 1.3.16 / SDK 2.16.0 兼容性。
+- 核对 Host 1.5.0 清单校验器、`webui_schema.py`（确认 `custom_pages` 为 `webui.json` 协议能力而非 `_manifest.json` RPC 能力）、`HookDispatcher` 派发与超时处理、`send.*` 含 `post_delivery_errors` 送达回执及 ZIP 覆盖安装流程。
+- 新增 1.5.0 四类消息 `post_delivery_errors` 回执不误判失败测试；在 SDK 2.24.0、2.23.0、2.16.0 三个独立隔离环境中全部通过 72 项测试，并完成 Dashboard 1.10.12 隔离 iframe 的桌面与手机交互验证。配置、默认池和用户数据无需重置。
+
 ## 1.0.8 — 2026-12-10
 
 - 适配并核验最新正式版 **MaiBot 1.4.10 / Plugin SDK 2.24.0 / WebUI 1.10.10 / OneBot 适配器 1.3.3**，保留旧版 MaiBot 1.3.16 / SDK 2.16.0 兼容性。

@@ -164,3 +164,42 @@ async def test_host_1_4_10_hook_payload_without_binary_and_unmodified_kwargs(tmp
         )
     finally:
         await p.on_unload()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('kind', list(DataType))
+async def test_host_1_5_0_send_receipt_with_post_delivery_errors_does_not_fail(tmp_path, kind):
+    """Host 1.5.0 keeps sent=True alongside post_delivery_errors when delivery succeeded."""
+    recorded = []
+
+    async def rpc(method, plugin_id, payload, **kwargs):
+        recorded.append(payload)
+        return {
+            'success': True,
+            'sent': True,
+            'message_id': 'receipt-1500',
+            'post_delivery_errors': ['storage_write_failed'],
+        }
+
+    p = create_plugin()
+    p.set_plugin_config({})
+    p._ctx = PluginContext(
+        'github.sora-maru.apis',
+        rpc_call=rpc,
+        paths=PluginPaths(data_dir=tmp_path / 'data', runtime_dir=tmp_path / 'runtime'),
+    )
+    await p.on_load()
+    try:
+        await p.send_resource(
+            DataResource(
+                kind,
+                'sdk-1500',
+                text='1.5.0 正文' if kind == DataType.TEXT else None,
+                binary=b'media-1500' if kind != DataType.TEXT else None,
+            ),
+            'stream-1500',
+        )
+        assert len(recorded) == 1
+        assert recorded[0]['args']['return_details'] is True
+    finally:
+        await p.on_unload()

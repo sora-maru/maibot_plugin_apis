@@ -4,4 +4,4 @@ beautifulsoup4==4.15.0
 pydantic==2.14.4
 pytest==9.2.0
 pytest-asyncio==1.5.0
-maibot-dashboard==1.10.10
+maibot-dashboard==1.10.12

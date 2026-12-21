@@ -1,4 +1,4 @@
-"""API aggregation for MaiBot 1.3.16–1.4.x / Plugin SDK 2.x."""
+"""API aggregation for MaiBot 1.3.16–1.5.x / Plugin SDK 2.x."""
 from __future__ import annotations
 
 import asyncio
