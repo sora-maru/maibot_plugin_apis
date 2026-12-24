@@ -4,16 +4,17 @@
 
 ## 1.1.1 插件市场审核阻断项回归
 
-- 在本隔离 `work/publish` worktree 使用以下真实环境分别执行 `python -m pytest tests -q`，均为 **137 passed，0 failed，0 skipped**（原 76 项，新增 61 项）：
-  - `C:\Users\Veeotech\Documents\ChatGPT\Maibot\work\apis-compat-venv-1500\Scripts\python.exe`，真实 SDK **2.24.0**：137 passed。
-  - `C:\Users\Veeotech\Documents\ChatGPT\Maibot\work\apis-compat-venv-2160\Scripts\python.exe`，真实 SDK **2.16.0**：137 passed。
+- 在三个独立隔离环境使用真实 SDK 分别执行 `python -m pytest tests -q`，均为 **137 passed，0 failed，0 skipped**（原 76 项，新增 61 项）：
+  - SDK **2.24.0**（+ Dashboard 1.10.12）：137 passed。
+  - SDK **2.23.0**：137 passed。
+  - SDK **2.16.0**：137 passed。
 - 二次媒体 URL：拒绝旧式 IPv4、localhost / .local / .localhost、映射 IPv6 与非公网 DNS 记录；DNS 失败、空结果、混合公网和内网记录全部拒绝。域名解析使用 monkeypatch，不依赖外网。
 - 本地回环 HTTP 服务模拟公网域名媒体请求：逐跳复核 301/302/303/307/308、相对地址、5 跳边界和同域名 DNS 变化；默认拦截跳入内网，显式允许内网时可下载；跨主机不传递站点密钥或 Cookie，禁用客户端 Cookie 持久化。
 - 工具列表：缺失身份与普通用户不能看到不匹配的 admin / 用户 / 群组 / 会话接口；管理员和匹配身份仅可见授权接口，参数默认值脱敏且不改写管理员原配置。
 - 缓存：1 MiB 缓存上限、8 MiB 媒体上限下，超限图片不落盘、内存字节完整保留且可发送；恰好 1 MiB 文件可保存；总容量淘汰跳过当次媒体与文本文件（包含刻意设置更旧 mtime 的媒体）。
-- 所有改动文本文件统一 LF；本地版本 ZIP 使用现有 `tools/pack_release.py` 构建并校验 CRC、逐文件字节与 SHA-256 清单，未发布。
+- 通过 MaiBot **v1.5.0** 原版 `ManifestValidator`、`load_webui_extension`、`HookDispatcher`、`RuntimeCoreCapabilityMixin`、适配器出站编码器及 ZIP `_archive_entries` 校验；`tools/pack_release.py` 生成的 `maibot_plugin_apis-1.1.1.zip` 与 `CONTENTS.sha256` 逐文件字节与 CRC 一致。
 
-**验证边界：**本次不改动可见 UI，不重复执行历史版本的浏览器、独立 Host 源码或线上 QQ/LLM 端到端验证；只提交本地 commit，不 push、打 tag 或创建 Release。下列旧版记录仅代表其对应版本的历史验证。
+**验证边界：**本次未改动前端 UI（沿用 1.1.0 Chromium 验证结果），尚未部署到真实 MaiBot 1.5.0 / QQ 实例做线上端到端消息收发或实机 LLM 工具调用，也未逐个实测 621 个第三方业务接口。
 
 ## 1.1.0 安全性、性能、工具接入与体验升级验证
 
