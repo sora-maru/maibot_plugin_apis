@@ -9,7 +9,7 @@ const PoolSelection = (() => {
   function sync(kind) {
     const filteredRows = kind === 'site'
       ? PageHelpers.filterSites(state.sites, siteSearchText)
-      : filterApisByType(filterApisBySite(PageHelpers.filterApis(state.apis, apiSearchText)));
+      : filterApisByExtra(filterApisByType(filterApisBySite(PageHelpers.filterApis(state.apis, apiSearchText))));
     const filtered = new Set(filteredRows.map(row=>row.name));
     for (const name of selected[kind]) if (!filtered.has(name)) selected[kind].delete(name);
     const header = table(kind)?.querySelector('[data-select-page]');

@@ -363,13 +363,7 @@ function getDisplayedApiRows() {
   );
   const siteFilteredApis = filterApisBySite(searchedApis);
   const typeFilteredApis = filterApisByType(siteFilteredApis);
-  const llmFilter = document.getElementById("apiLlmFilter")?.checked;
-  const healthFilter = document.getElementById("apiHealthFilter")?.value || "";
-  const extraFilteredApis = typeFilteredApis.filter((api) => {
-    if (llmFilter && !api.llm_exposed) return false;
-    const status = api.health?.last_status || "untested";
-    return !healthFilter || status === healthFilter;
-  });
+  const extraFilteredApis = filterApisByExtra(typeFilteredApis);
   const sortedApis = sortApis(extraFilteredApis, sortState.api);
   const paged = PageHelpers.paginateItems(sortedApis, apiPage, apiPageSize);
   const pageItems = Array.isArray(paged.pageItems) ? paged.pageItems : [];
@@ -1411,6 +1405,21 @@ function filterApisByType(items) {
   });
 }
 
+function filterApisByExtra(items) {
+  const safeItems = Array.isArray(items) ? items : [];
+  const llmFilter = document.getElementById("apiLlmFilter")?.checked;
+  const healthFilter = document.getElementById("apiHealthFilter")?.value || "";
+  return safeItems.filter((api) => {
+    if (llmFilter && !api.llm_exposed) return false;
+    const status = api.health?.last_status || "untested";
+    return !healthFilter || status === healthFilter;
+  });
+}
+
+function onApiExtraFilterChange() {
+  resetApiPageAndRender();
+}
+
 function getDisplayedApiNames() {
   return getDisplayedApiRows()
     .map((api) => textValue(api?.name).trim())
@@ -1681,7 +1690,8 @@ function renderApis() {
   );
   const siteFilteredApis = filterApisBySite(searchedApis);
   const typeFilteredApis = filterApisByType(siteFilteredApis);
-  const sortedApis = sortApis(typeFilteredApis, sortState.api);
+  const extraFilteredApis = filterApisByExtra(typeFilteredApis);
+  const sortedApis = sortApis(extraFilteredApis, sortState.api);
   const paged = PageHelpers.paginateItems(sortedApis, apiPage, apiPageSize);
   const pageItems = Array.isArray(paged.pageItems) ? paged.pageItems : [];
   apiPage = Math.max(1, Number(paged.page || apiPage || 1));
@@ -2050,6 +2060,7 @@ Object.assign(window, {
   onApiPageSizeChange,
   onApiPageChange,
   onApiSearchChange,
+  onApiExtraFilterChange,
   onApiSiteFilterToggleAll,
   onApiTypeFilterToggleAll,
   onConfirmLocalDataDeleteClick,
