@@ -4,6 +4,8 @@
 
 插件 ID：`github.sora-maru.apis`；版本：`1.1.0`；分类：**通用扩展**（`extension`）。
 
+1.1.0 新增：`trigger.enable_llm_tool`（麦麦工具调用）、`data.allow_private_media_urls`（内网媒体地址开关）、`data.max_cache_mb`（缓存总容量）和 `data.max_cache_items_per_api`（单接口缓存条数）。`/查看api` 支持 `/查看api [页码]`、`/查看api 文字|图片|视频|音频 [页码]`、`/查看api 搜索 关键词 [页码]`。
+
 配置页的分组、字段名和填写说明均为中文。1.0.9 已适配并验证 MaiBot 1.5.0、Plugin SDK 2.24.0 和 WebUI 1.10.12，同时保留旧版 MaiBot 1.3.16 / 1.4.x 的兼容性。已有配置、默认池、缓存和短关键词继续使用。
 
 本版基于 Zhalslar 的 `astrbot_plugin_apis` **3.1.2** 移植。默认池已根据 **2026-11-10** 可读取的公开目录及文档重新生成，包含 **621 个 API 配置、6 个站点**，替换上游原有的 122 条预设。当前 395 条默认启用、226 条因密钥、维护或额外配置而默认停用。站点能访问不表示每个业务接口均已实测可用，详情见 [默认数据来源和完整清单](DEFAULT_DATA_SOURCES.md)。
@@ -27,7 +29,7 @@
 
 | 验证组合 | MaiBot | SDK | WebUI | QQ 适配器 |
 |---|---|---|---|---|
-| 当前版本 | 1.5.0 | 2.24.0 | 1.10.12 | [OneBot 适配器 1.3.3](https://github.com/Mai-with-u/MaiBot-SnowLuma-Adapter/releases/tag/v1.3.3)（注：其清单当前为 1.4.4–1.4.99） |
+| 当前版本 | 1.5.0 | 2.24.0 | 1.10.12 | [OneBot 适配器 1.3.5](https://github.com/Mai-with-u/MaiBot-SnowLuma-Adapter/releases/tag/v1.3.5)（支持 1.4.4–1.5.99） |
 | 历史兼容 | 1.4.10 | 2.24.0 | 1.10.10 | OneBot 适配器 1.3.3 |
 | 保留兼容 | 1.3.16 | 2.16.0 | 1.10.x | SnowLuma 适配器 1.1.9 |
 
