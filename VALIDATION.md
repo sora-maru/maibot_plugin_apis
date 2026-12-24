@@ -2,6 +2,16 @@
 
 日期：2026-12-24。版本：1.1.0，插件 ID：`github.sora-maru.apis`。
 
+## 1.1.0 安全性、性能、工具接入与体验升级验证
+
+- 2026-12-24 核对最新上游正式版：**MaiBot v1.5.0**、**maibot-plugin-sdk 2.24.0**、**maibot-dashboard 1.10.12** 与 **OneBot 适配器 v1.3.5**（2026-12-23 发布，其 `_manifest.json` 已正式放行 Host `1.4.4–1.5.99`、SDK `2.19.0–2.98.99`）。
+- 在三个独立隔离环境分别使用真实 **SDK 2.24.0（+ Dashboard 1.10.12）**、**SDK 2.23.0** 和 **SDK 2.16.0** 运行全套测试，**各 76 项全部通过**。新增覆盖：并发 `runtime_params` 参数隔离、二次媒体下载 SSRF 拦截与显式放行、含字母 `s` 密钥与敏感查询参数日志脱敏、站点 `key_mode`（`both`/`query`/`header`）、`/查看api` 分页与类型/关键词筛选、LLM `@Tool`（`apis_list_tools` / `apis_call` 及 20 个精选上限与 `scope` 校验）、`api_health` 持久化与孤立清理、本地缓存单接口条数/总容量淘汰、SQLite WAL 与增量 `ON CONFLICT(name) DO UPDATE` 写入、以及 3 个中文配置分组 14 个中文字段（含中文说明）Schema 校验。
+- 直接加载 MaiBot **v1.5.0** 原版 `ManifestValidator`、`VersionComparator`、`load_webui_extension`、`HookDispatcher._merge_blocking_result`、`RuntimeCoreCapabilityMixin`（仅模拟底层 `send_service`）与适配器出站编码器：清单 `1.1.0` 范围（`1.5.0 / 1.4.10 / 1.3.16`）、12 个私有页面 API、1 个阻塞 Hook、2 个 LLM `@Tool` 组件（`apis_list_tools`、`apis_call`）、四类消息发送与编码契约全部通过。
+- 从实际安装的 **maibot-dashboard 1.10.12 wheel** 提取原版自定义页面 SDK 与 CSP，在 `sandbox="allow-scripts allow-forms"` 隔离 iframe 对接真实插件后端，于真实 Chromium 浏览器验证桌面 `1440×1000`（iframe `1416×936`）与矮手机 `390×480`（iframe `366×416`）：站点编辑弹窗 `key_mode`（`both`/`query`/`header`）保存与回显、API 编辑器勾选 `llm_exposed` 保存、API 列表行展示 `工具` 与 `未测` 健康徽标、`#apiLlmFilter` 与 `#apiHealthFilter` 复合筛选（`1 → 0 → 1 → 621`）及清除恢复全部通过，无横向溢出，0 条页面 JS 异常。
+- 通过 `python tools/pack_release.py --out-dir outputs` 构建 `maibot_plugin_apis-1.1.0.zip` 与独立 `maibot_plugin_apis-1.1.0.zip.sha256`，并通过 MaiBot v1.5.0 原版 `_archive_entries` 与解压后 `ManifestValidator` 校验、ZIP CRC 与逐文件字节一致性校验。
+
+**验证边界：**尚未部署到真实 MaiBot 1.5.0 / QQ 实例做真实端到端消息收发回执或 LLM 实机对话工具调用，也未逐个实测全部 621 个第三方接口；默认 621 条接口与 6 个站点未重新采集外站数据。配置键保持向后兼容，升级无需覆盖默认池。
+
 ## 1.0.9 MaiBot 1.5.0 适配验证
 
 - 2026-12-21 实时核对 GitHub latest Release 与 PyPI，最新正式版为 **MaiBot v1.5.0**（提交 `63208b6c22e29d8a2918e9624ab1ee3222bbcee7`，2026-12-20 UTC 发布，pyproject 声明 Python ≥3.12、`maibot-plugin-sdk>=2.24.0`、`maibot-dashboard==1.10.12`、`aiohttp>=3.14.3`）、**maibot-plugin-sdk 2.24.0**、**maibot-dashboard 1.10.12** 以及 **OneBot 适配器 v1.3.3**（提交 `bc3e98d1bae330d8e6ef633ad4bf14b3d727b883`，`_manifest.json` 仍声明 Host `1.4.4–1.4.99`、稳定 ID `maibot-team.snowluma-adapter`）。
