@@ -70,6 +70,11 @@ class LocalDataService:
         Save data and update saved_* fields in-place.
         """
         data.validate_for_save()
+        if (data.data_type.is_binary and self.max_cache_mb > 0
+                and len(data.binary) > self.max_cache_mb * 1024 * 1024):
+            data.saved_path = None
+            data.is_duplicate = False
+            return data
         lock = await self._get_dataset_lock(data.data_type, data.name)
 
         async with lock:
@@ -77,21 +82,23 @@ class LocalDataService:
                 saved_text, is_duplicate = self._save_text(data)
                 data.saved_text = saved_text
                 data.is_duplicate = is_duplicate
-                await asyncio.to_thread(self._enforce_limits)
+                protected_paths = {self._text_data_file(data.data_type, data.name)}
+                await asyncio.to_thread(self._enforce_limits, protected_paths=protected_paths)
                 return data
 
             if data.data_type.is_binary:
                 saved_path, is_duplicate = self._save_binary(data)
                 data.saved_path = saved_path
                 data.is_duplicate = is_duplicate
-                await asyncio.to_thread(self._enforce_limits)
+                await asyncio.to_thread(self._enforce_limits, protected_paths={saved_path})
                 return data
 
             raise LocalDataError(f"unsupported data type: {data.data_type}")
 
-    def _enforce_limits(self) -> None:
+    def _enforce_limits(self, protected_paths: set[Path] | None = None) -> None:
         if self.max_cache_mb <= 0:
             return
+        protected_paths = {path.resolve() for path in (protected_paths or set())}
         binary = sorted((p for root in (self.image_dir, self.video_dir, self.audio_dir)
                          for p in root.rglob('*') if self._is_binary_data_file(p)),
                         key=lambda p: p.stat().st_mtime)
@@ -102,12 +109,16 @@ class LocalDataService:
         for path in binary:
             if total <= limit:
                 break
+            if path.resolve() in protected_paths:
+                continue
             size = path.stat().st_size
             self._remove_binary_path(path)
             total -= size
         for path in text:
             if total <= limit:
                 break
+            if path.resolve() in protected_paths:
+                continue
             size = path.stat().st_size
             self._remove_text_item_file(path)
             total -= size

@@ -253,7 +253,21 @@ class ApisPlugin(MaiBotPlugin):
     async def apis_list_tools(self, **kwargs):
         if not self.ready or not self.config.trigger.enable_llm_tool:
             return {'enabled': False, 'message': '麦麦工具调用功能未开启'}
-        return {'enabled': True, 'apis': [{'name': e.name, 'type': e.type, 'params': e.params, 'keywords': e.keywords, 'site': e.site} for e in self.core.api_mgr.entries if e.enabled and e.valid and e.llm_exposed]}
+        context = kwargs.get('context') or kwargs
+        user_id = str(context.get('user_id') or '')
+        group_id = str(context.get('group_id') or '')
+        session_id = str(context.get('session_id') or '')
+        is_admin = user_id in self.config.trigger.admin_users
+        return {'enabled': True, 'apis': [
+            {'name': entry.name, 'type': entry.type,
+             'param_names': list((entry.params or {}).keys()),
+             'params': {key: ('<已配置默认值>' if value not in (None, '') else '')
+                        for key, value in (entry.params or {}).items()},
+             'keywords': entry.keywords, 'site': entry.site}
+            for entry in self.core.api_mgr.entries
+            if entry.enabled and entry.valid and entry.llm_exposed
+            and entry._allow_scope(user_id=user_id, group_id=group_id, session_id=session_id, is_admin=is_admin)
+        ]}
 
     @Tool('apis_call', description='调用一个已精选的 API', parameters={'api_name': {'type': 'string'}, 'params': {'type': 'object'}})
     async def apis_call(self, api_name: str, params: dict | str | None = None, **kwargs):

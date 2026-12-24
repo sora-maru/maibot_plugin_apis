@@ -2,7 +2,9 @@
 
 关键词调用各类实用与娱乐 API，发送文字、图片、视频和语音。提供站点与接口编辑、批量测试、JSON 导入导出和本地缓存管理。
 
-插件 ID：`github.sora-maru.apis`；版本：`1.1.0`；分类：**通用扩展**（`extension`）。
+插件 ID：`github.sora-maru.apis`；版本：`1.1.1`；分类：**通用扩展**（`extension`）。
+
+1.1.1 修复：二次媒体下载按规范化主机名、IP/DNS 和每跳重定向校验公网目标；麦麦工具列表遵守接口使用范围并隐藏参数默认值；缓存淘汰保护当次文件，超过缓存单文件上限的媒体保留内存发送。
 
 1.1.0 新增：`trigger.enable_llm_tool`（麦麦工具调用）、`data.allow_private_media_urls`（内网媒体地址开关）、`data.max_cache_mb`（缓存总容量）和 `data.max_cache_items_per_api`（单接口缓存条数）。`/查看api` 支持 `/查看api [页码]`、`/查看api 文字|图片|视频|音频 [页码]`、`/查看api 搜索 关键词 [页码]`。
 

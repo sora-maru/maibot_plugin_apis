@@ -31,7 +31,7 @@ class DataService:
         - Return `None` when both paths fail.
 
         Returns:
-            A `DataResource` with either `saved_text` or `saved_path`, or `None`.
+            A `DataResource` with text, a saved path or in-memory binary, or `None`.
         """
 
         # ================== Remote call ==================
@@ -52,7 +52,7 @@ class DataService:
 
             # Persist locally (fills saved_* internally)
             if save_data:
-                return await self.local.save_data(data)
+                await self.local.save_data(data)
             return data
 
         except Exception as e:

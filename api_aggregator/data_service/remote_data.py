@@ -1,14 +1,14 @@
 import asyncio
 import ipaddress
 import re
+import socket
 import time
 from typing import Any
 from collections import defaultdict
 from collections.abc import AsyncIterator, Awaitable, Callable
-from typing import Any
-from urllib.parse import quote, quote_plus, unquote_plus, urlsplit
+from urllib.parse import quote, quote_plus, unquote_plus, urljoin, urlsplit
 
-from aiohttp import ClientSession, ClientTimeout
+from aiohttp import ClientSession, ClientTimeout, DummyCookieJar
 
 from ..entry import APIEntry, APIEntryManager, SiteEntryManager
 from ..log import logger
@@ -44,18 +44,46 @@ class RemoteDataService:
         self.batch_site_interval_seconds = 0.2
 
     @staticmethod
-    def _is_public_host(host: str) -> bool:
-        try:
-            address = ipaddress.ip_address(host)
-        except ValueError:
-            return '.' in host and not host.endswith(('.local', '.localhost')) and host.lower() not in {'localhost'}
-        return address.is_global
+    def _is_public_ip(address: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+        if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped is not None:
+            address = address.ipv4_mapped
+        return address.is_global and not (
+            address.is_private or address.is_loopback or address.is_link_local
+            or address.is_reserved or address.is_multicast or address.is_unspecified
+        )
 
-    def _validate_media_url(self, value: str) -> None:
+    async def _validate_media_url(self, value: str) -> None:
         parsed = urlsplit(value)
-        if parsed.scheme not in {'http', 'https'} or not parsed.hostname:
+        host = parsed.hostname or ''
+        normalized = host.strip().rstrip('.').lower()
+        port = parsed.port or (443 if parsed.scheme == 'https' else 80)
+        if parsed.scheme not in {'http', 'https'} or not normalized:
             raise ValueError('二次媒体下载仅允许 HTTP 或 HTTPS 地址')
-        if not self.allow_private_media_urls and not self._is_public_host(parsed.hostname):
+        if parsed.username is not None or parsed.password is not None:
+            raise ValueError('二次媒体下载不允许包含身份凭据的地址')
+        if self.allow_private_media_urls:
+            return
+        if normalized == 'localhost' or normalized.endswith(('.local', '.localhost')):
+            raise ValueError('二次媒体下载禁止访问非公网地址')
+        try:
+            address = ipaddress.ip_address(normalized)
+        except ValueError:
+            try:
+                address = ipaddress.ip_address(socket.inet_aton(normalized))
+            except OSError:
+                address = None
+        if address is not None:
+            if not self._is_public_ip(address):
+                raise ValueError('二次媒体下载禁止访问非公网地址')
+            return
+        try:
+            records = await asyncio.get_running_loop().getaddrinfo(
+                normalized, port, type=socket.SOCK_STREAM,
+            )
+            addresses = [ipaddress.ip_address(record[4][0]) for record in records]
+        except (OSError, ValueError):
+            raise ValueError('二次媒体下载域名解析失败') from None
+        if not addresses or not all(self._is_public_ip(address) for address in addresses):
             raise ValueError('二次媒体下载禁止访问非公网地址')
 
     def redact(self, value: Any, url: str = '') -> str:
@@ -84,7 +112,7 @@ class RemoteDataService:
 
     async def _ensure_session(self) -> ClientSession:
         if self.session is None or self.session.closed:
-            self.session = ClientSession()
+            self.session = ClientSession(cookie_jar=DummyCookieJar())
         return self.session
 
     def _build_request_args(self, entry: APIEntry, runtime_params: dict[str, Any] | None = None):
@@ -110,42 +138,59 @@ class RemoteDataService:
         headers: dict[str, Any],
         params: dict[str, Any],
         timeout: int = 60,
+        media_source_host: str | None = None,
     ) -> RequestResult:
         result = RequestResult()
 
         try:
             session = await self._ensure_session()
-            async with session.get(
-                url,
-                headers=headers,
-                params=params,
-                timeout=ClientTimeout(timeout),
-            ) as resp:
-                resp.raise_for_status()
+            current_url = url
+            for hop in range(6):
+                media_headers = headers
+                if media_source_host is not None:
+                    await self._validate_media_url(current_url)
+                    if urlsplit(current_url).netloc != media_source_host:
+                        media_headers = self.default_headers.copy()
+                async with session.get(
+                    current_url,
+                    headers=media_headers,
+                    params=params if media_source_host is None else {},
+                    timeout=ClientTimeout(timeout),
+                    allow_redirects=media_source_host is None,
+                ) as resp:
+                    if media_source_host is not None and resp.status in {301, 302, 303, 307, 308}:
+                        if hop >= 5:
+                            raise ValueError('二次媒体下载重定向超过 5 跳')
+                        location = resp.headers.get('Location')
+                        if not location:
+                            raise ValueError('二次媒体下载重定向缺少目标地址')
+                        current_url = urljoin(current_url, location)
+                        continue
+                    resp.raise_for_status()
 
-                result.status = resp.status
-                result.content_type = resp.headers.get("Content-Type", "").lower()
-                result.final_url = str(resp.url)
+                    result.status = resp.status
+                    result.content_type = resp.headers.get("Content-Type", "").lower()
+                    result.final_url = str(resp.url)
 
-                if resp.content_length and resp.content_length > self.max_response_bytes:
-                    raise ValueError("API response exceeds configured size limit")
-                chunks = bytearray()
-                async for chunk in resp.content.iter_chunked(65536):
-                    chunks.extend(chunk)
-                    if len(chunks) > self.max_response_bytes:
+                    if resp.content_length and resp.content_length > self.max_response_bytes:
                         raise ValueError("API response exceeds configured size limit")
-                body = bytes(chunks)
+                    chunks = bytearray()
+                    async for chunk in resp.content.iter_chunked(65536):
+                        chunks.extend(chunk)
+                        if len(chunks) > self.max_response_bytes:
+                            raise ValueError("API response exceeds configured size limit")
+                    body = bytes(chunks)
 
-                if "application/json" in result.content_type:
-                    result.raw_text = body.decode(resp.charset or "utf-8", errors="replace")
+                    if "application/json" in result.content_type:
+                        result.raw_text = body.decode(resp.charset or "utf-8", errors="replace")
+                        return result
+
+                    if "text/" in result.content_type:
+                        result.raw_text = body.decode(resp.charset or "utf-8", errors="replace").strip()
+                        return result
+
+                    result.raw_content = body
                     return result
-
-                if "text/" in result.content_type:
-                    result.raw_text = body.decode(resp.charset or "utf-8", errors="replace").strip()
-                    return result
-
-                result.raw_content = body
-                return result
 
         except Exception as e:
             logger.error("Request failed %s: %s", self.redact(url), self.redact(e, url))
@@ -174,22 +219,18 @@ class RemoteDataService:
 
         if entry.data_type.is_binary and result.raw_text:
             source_host = urlsplit(entry.url).netloc
+            media_error = None
             for url in result.extract_urls():
-                try:
-                    self._validate_media_url(url)
-                except ValueError as exc:
-                    result.error = str(exc)
+                media_headers = headers if urlsplit(url).netloc == source_host else self.default_headers.copy()
+                downloaded = await self._request(url, headers=media_headers, params={}, timeout=timeout, media_source_host=source_host)
+                if not downloaded.ok:
+                    media_error = downloaded.error
                     continue
-                target_host = urlsplit(url).netloc
-                # Signed media URLs already include their query. Never forward API
-                # keys, Cookie or request arguments to unrelated media hosts.
-                media_headers = headers if target_host == source_host else self.default_headers.copy()
-                downloaded = await self._request(url, headers=media_headers, params={}, timeout=timeout)
                 expected = {'image': 'image/', 'audio': 'audio/', 'video': 'video/'}[entry.type]
                 content_type = downloaded.content_type or ''
                 if downloaded.is_binary and (content_type.startswith(expected) or content_type.startswith('application/octet-stream')):
                     return downloaded
-            result.error = 'No matching media found in API response'
+            result.error = media_error or 'No matching media found in API response'
             return result
 
         result.extract_html_text()
