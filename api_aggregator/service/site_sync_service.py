@@ -101,5 +101,6 @@ class SiteSyncService:
             self.api_mgr.db.batch_update_pools(site_delete_names=list(selected), api_delete_names=api_names)
         finally:
             self._install_entries()
+        self.api_mgr.db.prune_api_health({entry.name for entry in self.api_mgr.entries})
         return {'requested': names, 'deleted': [name for name in names if name in selected],
                 'failed': [name for name in names if name not in selected], 'deleted_apis': api_names}

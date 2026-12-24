@@ -1,6 +1,6 @@
 # 验证记录
 
-日期：2026-12-21。版本：1.0.9，插件 ID：`github.sora-maru.apis`。
+日期：2026-12-24。版本：1.1.0，插件 ID：`github.sora-maru.apis`。
 
 ## 1.0.9 MaiBot 1.5.0 适配验证
 

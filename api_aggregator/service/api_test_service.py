@@ -154,7 +154,10 @@ class ApiTestService:
             resolve_site_name=resolve_site_name,
         )
         entry = self._with_runtime_test_defaults(APIEntry(normalized))
+        started = time.perf_counter()
         result = await self.remote.get_data(entry)
+        self.api_mgr.db.record_api_health(entry.name, ok=result.is_valid(), latency_ms=round((time.perf_counter() - started) * 1000), error=self.remote._build_test_reason(result, entry.url))
+        self.api_mgr.db.record_api_health(entry.name, ok=result.is_valid(), latency_ms=None, error=self.remote._build_test_reason(result, entry.url))
         is_valid = result.is_valid()
         detail: dict[str, Any] = {
             "name": entry.name,

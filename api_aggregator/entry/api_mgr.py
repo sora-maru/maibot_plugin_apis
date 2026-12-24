@@ -286,6 +286,7 @@ class APIEntryManager:
         self.pool[:] = remaining_configs
         if success:
             self.db.batch_update_api_pool(delete_names=success)
+            self.db.prune_api_health({entry.name for entry in self.entries})
         return success, failed
 
     def add_entries(
@@ -295,6 +296,9 @@ class APIEntryManager:
         save: bool = True,
         emit_changed: bool = True,
     ) -> list[APIEntry]:
+        new_exposed = sum(FieldCaster.to_bool(item.get('llm_exposed'), default=False) for item in payloads)
+        if sum(bool(entry.llm_exposed) for entry in self.entries) + new_exposed > 20:
+            raise ValueError("最多只能将 20 个接口暴露为麦麦工具")
         created: list[APIEntry] = []
         for payload in payloads:
             if not isinstance(payload, dict):
@@ -317,6 +321,13 @@ class APIEntryManager:
         resolve_site_name: Callable[[str], str] | None = None,
         save: bool = True,
     ) -> list[dict[str, Any]]:
+        projected = {entry.name: entry.llm_exposed for entry in self.entries}
+        for item in updates:
+            name = str(item.get('name', '')).strip()
+            payload = item.get('payload') if isinstance(item.get('payload'), dict) else {}
+            projected[name] = FieldCaster.to_bool(payload.get('llm_exposed'), default=projected.get(name, False))
+        if sum(projected.values()) > 20:
+            raise ValueError("最多只能将 20 个接口暴露为麦麦工具")
         changed: list[dict[str, Any]] = []
         for item in updates:
             if not isinstance(item, dict):

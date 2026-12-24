@@ -148,13 +148,15 @@ class WebGateway:
             success, failed = 0, 0
             reasons = []
             for offset, api in enumerate(apis):
+                started = time.perf_counter()
                 result = await self.core.remote.get_data(api)
+                self.core.db.record_api_health(api.name, ok=result.is_valid(), latency_ms=round((time.perf_counter() - started) * 1000), error=self.core.remote._build_test_reason(result, api.url))
                 if result.is_valid():
                     success += 1
                 else:
                     failed += 1
                     if len(reasons) < 3:
-                        reasons.append(f'{api.name}: {self.core.remote._build_test_reason(result)}')
+                        reasons.append(f'{api.name}: {self.core.remote._build_test_reason(result, api.url)}')
                 yield {'event': 'site_progress', 'name': site.name, 'completed_apis': offset + 1,
                        'total_apis': len(apis), 'success': success, 'failed': failed}
             reachable = success > 0

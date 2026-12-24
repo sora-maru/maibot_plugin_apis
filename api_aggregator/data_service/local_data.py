@@ -123,11 +123,11 @@ class LocalDataService:
         items = self._load_json_list(path)
         if len(items) > 1:
             self._write_json(path, items[1:])
-            self._save_text_hashes(path, path.with_name(path.name + self.TEXT_INDEX_SUFFIX), {self._hash_text(str(item)) for item in items[1:]})
+            self._save_text_hashes(path, path.with_name(path.stem + self.TEXT_INDEX_SUFFIX), {self._hash_text(str(item)) for item in items[1:]})
         else:
             try: path.unlink()
             except OSError: pass
-            index = path.with_name(path.name + self.TEXT_INDEX_SUFFIX)
+            index = path.with_name(path.stem + self.TEXT_INDEX_SUFFIX)
             if index.exists(): index.unlink()
 
     async def _get_dataset_lock(self, data_type: DataType, name: str) -> asyncio.Lock:

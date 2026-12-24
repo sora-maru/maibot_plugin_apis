@@ -102,5 +102,6 @@ class PresetService:
                 site_delete_names=[row['name'] for row in old_sites], api_delete_names=[row['name'] for row in old_apis])
         finally:
             self.core.site_sync_service._install_entries()
+        db.prune_api_health({entry.name for entry in self.core.api_mgr.entries})
         return {'sites': len(sites), 'apis': len(apis), 'retained_site_credentials': retained,
                 'backup_api_file': api_backup.name, 'backup_site_file': site_backup.name, 'backup_dir': str(directory)}

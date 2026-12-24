@@ -1,6 +1,7 @@
 import asyncio
 import ipaddress
 import re
+import time
 from typing import Any
 from collections import defaultdict
 from collections.abc import AsyncIterator, Awaitable, Callable
@@ -268,10 +269,13 @@ class RemoteDataService:
 
         async def site_worker(site_entries: list[APIEntry]) -> None:
             for index, entry in enumerate(site_entries):
+                started = time.perf_counter()
                 try:
                     result = await self.get_data(entry)
+                    self.api_mgr.db.record_api_health(entry.name, ok=result.is_valid(), latency_ms=round((time.perf_counter() - started) * 1000), error=self._build_test_reason(result, entry.url))
                     await queue.put((entry, result))
                 except Exception as exc:
+                    self.api_mgr.db.record_api_health(entry.name, ok=False, latency_ms=round((time.perf_counter() - started) * 1000), error=self.redact(exc, entry.url))
                     await queue.put((entry, exc))
 
                 has_more = index < len(site_entries) - 1

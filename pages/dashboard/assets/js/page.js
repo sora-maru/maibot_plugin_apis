@@ -1724,7 +1724,7 @@ function renderApis() {
               ${boolText(Boolean(a.valid))}
             </span>
           </td>
-          <td class="keywords-cell">${formatKeywordsCell(a.keywords)}</td>
+          <td class="keywords-cell">${formatKeywordsCell(a.keywords)} ${a.llm_exposed ? "工具" : ""}<br><span class="status" title="${escapeHtml(a.health?.last_error || "")}">${a.health ? (a.health.last_status === "ok" ? `可用 ${a.health.last_latency_ms ?? "-"}ms` : `失败${a.health.consecutive_failures || 0}次`) : "未测"}</span></td>
           <td class="actions-cell">
             <label class="switch-toggle table-switch" title="${Boolean(a.enabled) ? t("disable_action") : t("enable_action")}">
               <input

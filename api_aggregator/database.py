@@ -172,29 +172,24 @@ class SQLiteDatabase:
                 pos_map.pop(name, None)
 
         next_pos = (max(pos_map.values()) + 1) if pos_map else 0
-        updates: list[tuple[str, str]] = []
-        inserts: list[tuple[int, str, str]] = []
+        rows: list[tuple[int, str, str]] = []
         for row in upserts:
             name = FieldCaster.normalize_name(row.get("name"))
             if not name:
                 continue
             payload = json.dumps(row, ensure_ascii=False)
-            if name in pos_map:
-                updates.append((payload, name))
-                continue
-            inserts.append((next_pos, name, payload))
-            pos_map[name] = next_pos
-            next_pos += 1
+            position = pos_map.get(name)
+            if position is None:
+                position = next_pos
+                pos_map[name] = position
+                next_pos += 1
+            rows.append((position, name, payload))
 
-        if updates:
+        if rows:
             conn.executemany(
-                f"UPDATE {table} SET payload = ? WHERE name = ?",
-                updates,
-            )
-        if inserts:
-            conn.executemany(
-                f"INSERT INTO {table}(pos, name, payload) VALUES (?, ?, ?)",
-                inserts,
+                f"INSERT INTO {table}(pos, name, payload) VALUES (?, ?, ?) "
+                "ON CONFLICT(name) DO UPDATE SET payload = excluded.payload",
+                rows,
             )
 
     def _save_pool_table(self, table: str, rows: list[dict[str, Any]]) -> None:
