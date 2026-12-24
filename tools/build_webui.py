@@ -12,5 +12,5 @@ html = re.sub(r'<script src="\./([^"]+)"></script>', lambda m: '<script>\n' + (d
 html = html.replace('./assets/images/logo.png', 'data:image/png;base64,' + base64.b64encode((root / 'logo.png').read_bytes()).decode())
 html = html.replace('API Aggregator', 'API 聚合')
 (root / 'webui').mkdir(exist_ok=True)
-(root / 'webui/index.html').write_text(html, encoding='utf-8')
+(root / 'webui/index.html').write_text(html, encoding='utf-8', newline='\n')
 print('Built webui/index.html:', len(html.encode('utf-8')), 'bytes')

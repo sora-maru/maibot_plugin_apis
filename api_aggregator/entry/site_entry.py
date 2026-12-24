@@ -21,6 +21,7 @@ class SiteEntry:
         self.headers = dict(normalized.headers)
         self.keys = dict(normalized.keys)
         self.timeout = normalized.timeout
+        self.key_mode = normalized.key_mode
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -30,6 +31,7 @@ class SiteEntry:
             "headers": dict(self.headers),
             "keys": dict(self.keys),
             "timeout": self.timeout,
+            "key_mode": self.key_mode,
         }
 
     def is_vested(self, full_url: str):

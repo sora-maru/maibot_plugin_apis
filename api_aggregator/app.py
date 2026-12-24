@@ -32,10 +32,10 @@ class APICoreApp:
         self.cfg = config
         setup_default_logging()
         self.db = SQLiteDatabase(self.cfg.data_dir)
-        self.local = LocalDataService(self.cfg.local_dir)
+        self.local = LocalDataService(self.cfg.local_dir, max_cache_mb=self.cfg.max_cache_mb, max_cache_items_per_api=self.cfg.max_cache_items_per_api)
         self.api_mgr = APIEntryManager(self.db)
         self.site_mgr = SiteEntryManager(self.db)
-        self.remote = RemoteDataService(self.api_mgr, self.site_mgr)
+        self.remote = RemoteDataService(self.api_mgr, self.site_mgr, allow_private_media_urls=self.cfg.allow_private_media_urls)
         self.data_service = DataService(self.remote, self.local)
         self.site_sync_service = SiteSyncService(self.api_mgr, self.site_mgr)
         self.api_delete_service = ApiDeleteService(self.api_mgr)

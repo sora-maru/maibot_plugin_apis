@@ -1,3 +1,5 @@
+from typing import Any
+
 from ..entry import APIEntry
 from ..log import logger
 from ..model import DataResource
@@ -18,7 +20,8 @@ class DataService:
         self.local = local
 
     async def fetch(
-        self, entry: APIEntry, *, use_local: bool = True, save_data: bool = True
+        self, entry: APIEntry, *, use_local: bool = True, save_data: bool = True,
+        runtime_params: dict[str, Any] | None = None,
     ) -> DataResource | None:
         """Fetch data by entry, save to local storage, then return normalized resource.
 
@@ -33,7 +36,8 @@ class DataService:
 
         # ================== Remote call ==================
         try:
-            result = await self.remote.get_data(entry)
+            result = await (self.remote.get_data(entry) if runtime_params is None else
+                            self.remote.get_data(entry, runtime_params=runtime_params))
 
             if not result.ok:
                 raise RuntimeError(result.error or "request not ok")
@@ -52,7 +56,7 @@ class DataService:
             return data
 
         except Exception as e:
-            logger.warning(f"API call failed [{entry.name}] : {e}")
+            logger.warning("API call failed [%s]: %s", entry.name, self.remote.redact(e, entry.url))
 
         # ================== Local fallback ==================
         if use_local:

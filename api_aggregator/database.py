@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +18,7 @@ class SQLiteDatabase:
     def __init__(self, data_dir: Path) -> None:
         self.data_dir = data_dir
         self.db_file = self.data_dir / "api_aggregator.db"
+        self._lock = threading.RLock()
         self._init_schema()
 
         self.site_pool: list[dict[str, Any]] = []
@@ -24,8 +26,11 @@ class SQLiteDatabase:
         self.reload_from_database()
 
     def _connect(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(str(self.db_file))
+        conn = sqlite3.connect(str(self.db_file), timeout=5)
         conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("PRAGMA synchronous=NORMAL")
+        conn.execute("PRAGMA busy_timeout=5000")
         return conn
 
     def _init_schema(self) -> None:
@@ -48,6 +53,7 @@ class SQLiteDatabase:
                 )
                 """
             )
+            conn.execute("CREATE TABLE IF NOT EXISTS api_health (name TEXT PRIMARY KEY,last_status TEXT,last_tested_at TEXT,last_latency_ms INTEGER,last_error TEXT,consecutive_failures INTEGER NOT NULL DEFAULT 0)")
             conn.commit()
 
     @staticmethod
@@ -357,6 +363,11 @@ class SQLiteDatabase:
         self.api_pool[:] = self._normalize_pool_data(
             [json.loads(str(row["payload"])) for row in api_rows]
         )
+
+    def get_api_health(self, name: str) -> dict[str, Any] | None:
+        with self._connect() as conn:
+            row = conn.execute("SELECT * FROM api_health WHERE name = ?", (name,)).fetchone()
+        return dict(row) if row else None
 
     @staticmethod
     def _to_page_size(value: Any) -> int | str:

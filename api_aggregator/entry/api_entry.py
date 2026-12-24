@@ -32,6 +32,7 @@ class APIEntry:
         self.keywords = FieldCaster.to_str_list(normalized["keywords"])
         self.valid = FieldCaster.to_bool(normalized["valid"], default=True)
         self.site = normalized["site"]
+        self.llm_exposed = normalized["llm_exposed"]
         try:
             self._data_type = DataType.from_str(self.type)
         except Exception:
@@ -54,6 +55,7 @@ class APIEntry:
             "keywords": FieldCaster.to_str_list(self.keywords),
             "valid": self.valid,
             "site": self.site,
+            "llm_exposed": self.llm_exposed,
         }
 
     @property
@@ -130,13 +132,10 @@ class APIEntry:
             return True
 
         for s in self.scope:
-            if s == "admin" and is_admin:
-                return True
-            if s == user_id:
-                return True
-            if s == group_id:
-                return True
-            if s == session_id:
+            if s == "admin":
+                if is_admin:
+                    return True
+            elif s in (user_id, group_id, session_id):
                 return True
         return False
 

@@ -8,7 +8,7 @@ import logging
 import re
 import time
 
-from maibot_sdk import API, HookHandler, MaiBotPlugin
+from maibot_sdk import API, HookHandler, MaiBotPlugin, Tool
 from maibot_sdk.types import HookMode
 
 from .api_aggregator import APICoreApp
@@ -195,8 +195,9 @@ class ApisPlugin(MaiBotPlugin):
             async with self.semaphore:
                 if detail:
                     name = (detail[1] or '').strip()
-                    if name:
-                        entry = self.core.api_mgr.get_entry(name)
+                    exact = self.core.api_mgr.get_entry(name) if name else None
+                    if exact:
+                        entry = exact
                         text = json.dumps(entry.to_dict(), ensure_ascii=False, indent=2) if entry else '没有找到该 API。'
                     else:
                         text = self.core.api_mgr.display_entries() + '\n\n用法：/触发词 参数；/查看api 名称。管理员请在 API 聚合面板管理站点和接口。'
@@ -204,8 +205,11 @@ class ApisPlugin(MaiBotPlugin):
                     return
                 for entry in entries:
                     try:
-                        entry.updated_params = self.build_params(entry, args, message)
-                        data = await self.core.data_service.fetch(entry, use_local=self.cfg.use_local, save_data=self.cfg.save_data)
+                        runtime_params = self.build_params(entry, args, message)
+                        # Matched entries are deep copies; retaining this runtime-only
+                        # snapshot preserves compatibility for integrations that inspect it.
+                        entry.updated_params = dict(runtime_params)
+                        data = await self.core.data_service.fetch(entry, use_local=self.cfg.use_local, save_data=self.cfg.save_data, runtime_params=runtime_params)
                         if data is None:
                             await self.ctx.send.text(f'「{entry.name}」暂时不可用，且没有可用缓存。', stream_id)
                             continue
@@ -244,6 +248,28 @@ class ApisPlugin(MaiBotPlugin):
                 result = await self.ctx.call_capability('send.custom', message_type='video', content={'binary_data_base64': encoded}, stream_id=stream_id, return_details=True, set_reply=False)
         if result is False or isinstance(result, dict) and not result.get('sent'):
             raise RuntimeError('发送未确认')
+
+    @Tool('apis_list_tools', description='列出可供麦麦调用的精选 API', parameters={})
+    async def apis_list_tools(self, **kwargs):
+        if not self.ready or not self.config.trigger.enable_llm_tool:
+            return {'enabled': False, 'message': '麦麦工具调用功能未开启'}
+        return {'enabled': True, 'apis': [{'name': e.name, 'type': e.type, 'params': e.params, 'description': e.url} for e in self.core.api_mgr.entries if e.enabled and e.valid and e.llm_exposed]}
+
+    @Tool('apis_call', description='调用一个已精选的 API', parameters={'api_name': {'type': 'string'}, 'params': {'type': 'object'}})
+    async def apis_call(self, api_name: str, params: dict | str | None = None, **kwargs):
+        self.require_ready()
+        if not self.config.trigger.enable_llm_tool:
+            return {'error': '麦麦工具调用功能未开启'}
+        entry = self.core.api_mgr.get_entry(api_name)
+        if not entry or not (entry.enabled and entry.valid and entry.llm_exposed):
+            return {'error': '接口不存在或未开放为麦麦工具'}
+        context = kwargs.get('context') or kwargs
+        if not entry._allow_scope(user_id=str(context.get('user_id') or ''), group_id=str(context.get('group_id') or ''), session_id=str(context.get('session_id') or ''), is_admin=False):
+            return {'error': '当前会话无权调用该接口'}
+        runtime = json.loads(params) if isinstance(params, str) else (params or {})
+        async with self.semaphore:
+            result = await self.core.data_service.fetch(entry, use_local=False, save_data=False, runtime_params=runtime)
+        return result.final_text if result is not None and result.final_text is not None else {'error': '接口调用失败'}
 
     @API('web_read', version='1')
     async def web_read(self, endpoint: str, payload: str = '{}'):

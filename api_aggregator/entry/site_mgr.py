@@ -103,6 +103,7 @@ class SiteEntryManager:
             "headers": payload["headers"],
             "keys": payload["keys"],
             "timeout": payload["timeout"],
+            "key_mode": payload["key_mode"],
         }
 
     def add_entries(

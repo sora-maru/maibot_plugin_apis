@@ -194,7 +194,7 @@ class APIPageController:
 
     async def get_pool(self):
         self.site_sync_service.sync_all_api_sites()
-        apis = [entry.to_dict() for entry in self.api_mgr.list_entries()]
+        apis = [dict(entry.to_dict(), health=self.api_mgr.db.get_api_health(entry.name)) for entry in self.api_mgr.list_entries()]
         sites = self.site_mgr.attach_api_counts(
             [entry.to_dict() for entry in self.site_mgr.list_entries()],
             apis,

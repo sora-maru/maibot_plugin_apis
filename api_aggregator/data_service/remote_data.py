@@ -1,8 +1,11 @@
 import asyncio
+import ipaddress
+import re
+from typing import Any
 from collections import defaultdict
 from collections.abc import AsyncIterator, Awaitable, Callable
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import quote, quote_plus, unquote_plus, urlsplit
 
 from aiohttp import ClientSession, ClientTimeout
 
@@ -17,9 +20,12 @@ class RemoteDataService:
         self,
         api_mgr: APIEntryManager,
         site_mgr: SiteEntryManager,
+        *,
+        allow_private_media_urls: bool = False,
     ) -> None:
         self.api_mgr = api_mgr
         self.site_mgr = site_mgr
+        self.allow_private_media_urls = allow_private_media_urls
 
         self.session: ClientSession | None = None
 
@@ -36,6 +42,39 @@ class RemoteDataService:
         # Batch test pacing: sequential per site, parallel across sites.
         self.batch_site_interval_seconds = 0.2
 
+    @staticmethod
+    def _is_public_host(host: str) -> bool:
+        try:
+            address = ipaddress.ip_address(host)
+        except ValueError:
+            return '.' in host and not host.endswith(('.local', '.localhost')) and host.lower() not in {'localhost'}
+        return address.is_global
+
+    def _validate_media_url(self, value: str) -> None:
+        parsed = urlsplit(value)
+        if parsed.scheme not in {'http', 'https'} or not parsed.hostname:
+            raise ValueError('二次媒体下载仅允许 HTTP 或 HTTPS 地址')
+        if not self.allow_private_media_urls and not self._is_public_host(parsed.hostname):
+            raise ValueError('二次媒体下载禁止访问非公网地址')
+
+    def redact(self, value: Any, url: str = '') -> str:
+        sensitive = {'key', 'apikey', 'api_key', 'token', 'secret', 'access_token', 'auth', 'cookie', 'password'}
+        text = str(value)
+        def replace(match):
+            return f'{match.group(1)}{match.group(2)}={'***' if unquote_plus(match.group(2)).lower() in sensitive else match.group(3)}'
+        text = re.sub(r'([?&])([^=&#]+)=([^&#s]*)', replace, text)
+        sites = [self.site_mgr.match_entry(url, only_enabled=False)] if url else self.site_mgr.entries
+        secrets = []
+        for site in sites:
+            if site:
+                for secret in site.keys.values():
+                    if secret not in (None, ''):
+                        raw = str(secret)
+                        secrets.extend((raw, quote(raw, safe=''), quote_plus(raw)))
+        for secret in sorted(set(secrets), key=len, reverse=True):
+            text = text.replace(secret, '***')
+        return text
+
     async def close(self):
         if self.session is not None and not self.session.closed:
             await self.session.close()
@@ -46,17 +85,19 @@ class RemoteDataService:
             self.session = ClientSession()
         return self.session
 
-    def _build_request_args(self, entry: APIEntry):
+    def _build_request_args(self, entry: APIEntry, runtime_params: dict[str, Any] | None = None):
         site = self.site_mgr.match_entry(entry.url)
         headers = site.get_headers() if site else self.default_headers.copy()
         keys = {key: value for key, value in site.get_keys().items() if value not in (None, '')} if site else None
         params = dict(entry.params or {})
-        params.update(dict(entry.updated_params or {}))
+        params.update(dict(entry.updated_params if runtime_params is None else runtime_params))
         timeout = site.timeout if site else self.default_request_timeout
 
         if keys:
-            headers.update(keys)
-            params.update(keys)
+            if site.key_mode in ('both', 'header'):
+                headers.update(keys)
+            if site.key_mode in ('both', 'query'):
+                params.update(keys)
 
         return headers, params, timeout
 
@@ -105,12 +146,12 @@ class RemoteDataService:
                 return result
 
         except Exception as e:
-            logger.error(f"Request failed {url}: {e}")
-            result.error = str(e)
+            logger.error("Request failed %s: %s", self.redact(url), self.redact(e, url))
+            result.error = self.redact(e, url)
             return result
 
-    async def get_data(self, entry: APIEntry) -> RequestResult:
-        headers, params, timeout = self._build_request_args(entry)
+    async def get_data(self, entry: APIEntry, runtime_params: dict[str, Any] | None = None) -> RequestResult:
+        headers, params, timeout = self._build_request_args(entry, runtime_params)
 
         result = await self._request(
             entry.url,
@@ -132,6 +173,11 @@ class RemoteDataService:
         if entry.data_type.is_binary and result.raw_text:
             source_host = urlsplit(entry.url).netloc
             for url in result.extract_urls():
+                try:
+                    self._validate_media_url(url)
+                except ValueError as exc:
+                    result.error = str(exc)
+                    continue
                 target_host = urlsplit(url).netloc
                 # Signed media URLs already include their query. Never forward API
                 # keys, Cookie or request arguments to unrelated media hosts.

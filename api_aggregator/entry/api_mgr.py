@@ -373,17 +373,26 @@ class APIEntryManager:
         self.db.batch_update_api_pool(upserts=[entry.to_dict()])
         return True
 
-    def display_entries(self) -> str:
+    def display_entries(self, page: int = 1, page_size: int = 25, type_filter: str = '', search: str = '') -> str:
         if not self.entries:
             return "No API entries registered."
+        items = self.entries
+        if type_filter:
+            items = [item for item in items if item.type == type_filter]
+        if search:
+            needle = search.lower()
+            items = [item for item in items if needle in item.name.lower() or needle in item.url.lower() or any(needle in keyword.lower() for keyword in item.keywords)]
+        total_pages = max(1, (len(items) + page_size - 1) // page_size)
+        page = min(max(1, page), total_pages)
+        items = items[(page - 1) * page_size:page * page_size]
         api_types: dict[str, list[APIEntry]] = {t: [] for t in DataType.values()}
         api_types.setdefault("unknown", [])
-        for entry in self.entries:
+        for entry in items:
             api_type = entry.type or "unknown"
             api_types.setdefault(api_type, [])
             api_types[api_type].append(entry)
 
-        lines = [f"---- total {len(self.entries)} APIs ----", ""]
+        lines = [f"---- 共 {len(self.entries)} 个接口，第 {page}/{total_pages} 页，每页 {page_size} 条 ----", ""]
         for api_type, items in api_types.items():
             if not items:
                 continue

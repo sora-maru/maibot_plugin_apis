@@ -2,7 +2,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 from .text import normalize_response_text
 
 
@@ -158,6 +158,7 @@ class SitePayload:
     headers: dict[str, Any]
     keys: dict[str, Any]
     timeout: int
+    key_mode: Literal["both", "query", "header"] = "both"
 
     @classmethod
     def from_raw(
@@ -174,6 +175,9 @@ class SitePayload:
             raise ValueError("site name is required")
         if require_url and not url:
             raise ValueError("site url is required")
+        key_mode = data.get("key_mode") or "both"
+        if key_mode not in ("both", "query", "header"):
+            raise ValueError("站点密钥注入方式无效")
         return cls(
             name=name,
             url=url,
@@ -181,6 +185,7 @@ class SitePayload:
             headers=FieldCaster.to_dict(data.get("headers")),
             keys=FieldCaster.to_dict(data.get("keys")),
             timeout=int(data.get("timeout", 60)),
+            key_mode=key_mode,
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -191,6 +196,7 @@ class SitePayload:
             "headers": dict(self.headers),
             "keys": dict(self.keys),
             "timeout": self.timeout,
+            "key_mode": self.key_mode,
         }
 
 
@@ -206,6 +212,7 @@ class ApiPayload:
     keywords: list[str]
     valid: bool
     site: str
+    llm_exposed: bool = False
 
     @classmethod
     def from_raw(
@@ -243,6 +250,7 @@ class ApiPayload:
             keywords=keywords or ([name] if name else []),
             valid=FieldCaster.to_bool(data.get("valid"), default=True),
             site=FieldCaster.normalize_name(site_name),
+            llm_exposed=FieldCaster.to_bool(data.get("llm_exposed"), default=False),
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -257,6 +265,7 @@ class ApiPayload:
             "keywords": list(self.keywords),
             "valid": self.valid,
             "site": self.site,
+            "llm_exposed": self.llm_exposed,
         }
 
 

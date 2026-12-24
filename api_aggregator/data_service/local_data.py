@@ -22,8 +22,10 @@ class LocalDataService:
     TEXT_INDEX_SUFFIX = ".index.json"
     BINARY_INDEX_FILE = ".index.json"
 
-    def __init__(self, local_dir: Path) -> None:
+    def __init__(self, local_dir: Path, max_cache_mb: int = 0, max_cache_items_per_api: int = 0) -> None:
         self.local_dir = local_dir
+        self.max_cache_mb = max_cache_mb
+        self.max_cache_items_per_api = max_cache_items_per_api
         self.text_dir = self.local_dir / "text"
         self.image_dir = self.local_dir / "image"
         self.video_dir = self.local_dir / "video"
@@ -75,15 +77,39 @@ class LocalDataService:
                 saved_text, is_duplicate = self._save_text(data)
                 data.saved_text = saved_text
                 data.is_duplicate = is_duplicate
+                await asyncio.to_thread(self._enforce_limits)
                 return data
 
             if data.data_type.is_binary:
                 saved_path, is_duplicate = self._save_binary(data)
                 data.saved_path = saved_path
                 data.is_duplicate = is_duplicate
+                await asyncio.to_thread(self._enforce_limits)
                 return data
 
             raise LocalDataError(f"unsupported data type: {data.data_type}")
+
+    def _enforce_limits(self) -> None:
+        files = [path for path in self.local_dir.rglob('*') if path.is_file() and path.name != self.BINARY_INDEX_FILE]
+        if self.max_cache_items_per_api > 0:
+            for folder in {path.parent for path in files}:
+                candidates = sorted((path for path in files if path.parent == folder), key=lambda path: path.stat().st_mtime)
+                for path in candidates[:-self.max_cache_items_per_api]:
+                    try:
+                        path.unlink()
+                    except OSError:
+                        pass
+        if self.max_cache_mb > 0:
+            files = [path for path in self.local_dir.rglob('*') if path.is_file() and path.name != self.BINARY_INDEX_FILE]
+            total = sum(path.stat().st_size for path in files)
+            for path in sorted(files, key=lambda item: item.stat().st_mtime):
+                if total <= self.max_cache_mb * 1024 * 1024:
+                    break
+                try:
+                    total -= path.stat().st_size
+                    path.unlink()
+                except OSError:
+                    pass
 
     async def _get_dataset_lock(self, data_type: DataType, name: str) -> asyncio.Lock:
         key = (data_type.value, name)
