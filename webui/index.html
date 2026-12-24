@@ -2635,6 +2635,8 @@ button.danger.is-pending-delete {
                     <div class="site-filter-options" id="apiTypeFilterOptions"></div>
                   </div>
                 </div>
+                <label class="site-filter-option"><input type="checkbox" id="apiLlmFilter" onchange="renderApis()"><span>麦麦工具</span></label>
+                <select id="apiHealthFilter" class="select-input" onchange="renderApis()"><option value="">健康状态</option><option value="ok">最近可用</option><option value="failed">连续失败</option><option value="untested">未测试</option></select>
                 <select id="apiPageSize" class="select-input pager-size-select" onchange="onApiPageSizeChange(this.value)">
                   <option value="all" selected>ALL</option>
                   <option value="10">10</option>
@@ -4142,6 +4144,8 @@ function createEditorManager(deps) {
     if (siteTimeout) siteTimeout.value = String(Number(data.timeout || 60));
     renderPairRows("siteHeaders", mapToPairs(data.headers));
     renderPairRows("siteKeys", mapToPairs(data.keys));
+    const keyMode = document.getElementById("siteKeyMode");
+    if (keyMode) keyMode.value = data.key_mode || "both";
   }
 
   function fillApiForm(data) {
@@ -4155,6 +4159,7 @@ function createEditorManager(deps) {
     renderListRows("apiScopeList", normalizeList(data.scope));
     renderListRows("apiKeywordsList", normalizeList(data.keywords));
     renderPairRows("apiParams", mapToPairs(data.params));
+const llm = document.getElementById("apiLlmExposed"); if (llm) llm.checked = Boolean(data.llm_exposed);
   }
 
   function parsePositiveInt(value) {
@@ -4176,6 +4181,7 @@ function createEditorManager(deps) {
       timeout: parsePositiveInt(document.getElementById("siteTimeout")?.value),
       headers: pairsToMap("siteHeaders"),
       keys: pairsToMap("siteKeys"),
+      key_mode: document.getElementById("siteKeyMode")?.value || "both",
     };
   }
 
@@ -4189,6 +4195,7 @@ function createEditorManager(deps) {
       url,
       type: textValue(document.getElementById("apiType")?.value).trim() || "text",
       params: pairsToMap("apiParams"),
+llm_exposed: Boolean(document.getElementById("apiLlmExposed")?.checked),
       parse: readListRows("apiParseList").join("\n"),
       scope: readListRows("apiScopeList"),
       keywords: readListRows("apiKeywordsList"),
@@ -7519,7 +7526,14 @@ function getDisplayedApiRows() {
   );
   const siteFilteredApis = filterApisBySite(searchedApis);
   const typeFilteredApis = filterApisByType(siteFilteredApis);
-  const sortedApis = sortApis(typeFilteredApis, sortState.api);
+  const llmFilter = document.getElementById("apiLlmFilter")?.checked;
+  const healthFilter = document.getElementById("apiHealthFilter")?.value || "";
+  const extraFilteredApis = typeFilteredApis.filter((api) => {
+    if (llmFilter && !api.llm_exposed) return false;
+    const status = api.health?.last_status || "untested";
+    return !healthFilter || status === healthFilter;
+  });
+  const sortedApis = sortApis(extraFilteredApis, sortState.api);
   const paged = PageHelpers.paginateItems(sortedApis, apiPage, apiPageSize);
   const pageItems = Array.isArray(paged.pageItems) ? paged.pageItems : [];
   return pageItems.map((item) => ({ ...item }));

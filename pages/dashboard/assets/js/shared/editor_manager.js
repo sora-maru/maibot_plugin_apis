@@ -54,6 +54,8 @@ function createEditorManager(deps) {
     if (siteTimeout) siteTimeout.value = String(Number(data.timeout || 60));
     renderPairRows("siteHeaders", mapToPairs(data.headers));
     renderPairRows("siteKeys", mapToPairs(data.keys));
+    const keyMode = document.getElementById("siteKeyMode");
+    if (keyMode) keyMode.value = data.key_mode || "both";
   }
 
   function fillApiForm(data) {
@@ -67,6 +69,7 @@ function createEditorManager(deps) {
     renderListRows("apiScopeList", normalizeList(data.scope));
     renderListRows("apiKeywordsList", normalizeList(data.keywords));
     renderPairRows("apiParams", mapToPairs(data.params));
+const llm = document.getElementById("apiLlmExposed"); if (llm) llm.checked = Boolean(data.llm_exposed);
   }
 
   function parsePositiveInt(value) {
@@ -88,6 +91,7 @@ function createEditorManager(deps) {
       timeout: parsePositiveInt(document.getElementById("siteTimeout")?.value),
       headers: pairsToMap("siteHeaders"),
       keys: pairsToMap("siteKeys"),
+      key_mode: document.getElementById("siteKeyMode")?.value || "both",
     };
   }
 
@@ -101,6 +105,7 @@ function createEditorManager(deps) {
       url,
       type: textValue(document.getElementById("apiType")?.value).trim() || "text",
       params: pairsToMap("apiParams"),
+llm_exposed: Boolean(document.getElementById("apiLlmExposed")?.checked),
       parse: readListRows("apiParseList").join("\n"),
       scope: readListRows("apiScopeList"),
       keywords: readListRows("apiKeywordsList"),

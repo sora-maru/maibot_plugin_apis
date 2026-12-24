@@ -6,6 +6,10 @@
   <input id="siteName" class="text-input">
 </label>
 <label class="field">
+  <div class="field-label"><span>密钥注入方式</span><span class="field-note">同时注入请求头与查询参数 / 仅查询参数 / 仅请求头</span></div>
+  <select id="siteKeyMode" class="select-input"><option value="both">同时注入请求头与查询参数</option><option value="query">仅查询参数</option><option value="header">仅请求头</option></select>
+</label>
+<label class="field">
   <div class="field-label">
     <span data-editor-i18n="url">URL</span>
     <span class="field-note" data-editor-i18n="site_url_note">Base site URL with protocol</span>

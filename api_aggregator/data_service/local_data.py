@@ -90,26 +90,45 @@ class LocalDataService:
             raise LocalDataError(f"unsupported data type: {data.data_type}")
 
     def _enforce_limits(self) -> None:
-        files = [path for path in self.local_dir.rglob('*') if path.is_file() and path.name != self.BINARY_INDEX_FILE]
-        if self.max_cache_items_per_api > 0:
-            for folder in {path.parent for path in files}:
-                candidates = sorted((path for path in files if path.parent == folder), key=lambda path: path.stat().st_mtime)
-                for path in candidates[:-self.max_cache_items_per_api]:
-                    try:
-                        path.unlink()
-                    except OSError:
-                        pass
-        if self.max_cache_mb > 0:
-            files = [path for path in self.local_dir.rglob('*') if path.is_file() and path.name != self.BINARY_INDEX_FILE]
-            total = sum(path.stat().st_size for path in files)
-            for path in sorted(files, key=lambda item: item.stat().st_mtime):
-                if total <= self.max_cache_mb * 1024 * 1024:
-                    break
-                try:
-                    total -= path.stat().st_size
-                    path.unlink()
-                except OSError:
-                    pass
+        if self.max_cache_mb <= 0:
+            return
+        binary = sorted((p for root in (self.image_dir, self.video_dir, self.audio_dir)
+                         for p in root.rglob('*') if self._is_binary_data_file(p)),
+                        key=lambda p: p.stat().st_mtime)
+        text = sorted((p for p in self.text_dir.glob('*.json') if self._is_text_data_file(p)),
+                      key=lambda p: p.stat().st_mtime)
+        total = sum(p.stat().st_size for p in binary + text)
+        limit = self.max_cache_mb * 1024 * 1024
+        for path in binary:
+            if total <= limit:
+                break
+            size = path.stat().st_size
+            self._remove_binary_path(path)
+            total -= size
+        for path in text:
+            if total <= limit:
+                break
+            size = path.stat().st_size
+            self._remove_text_item_file(path)
+            total -= size
+
+    def _remove_binary_path(self, path: Path) -> None:
+        index = path.parent / self.BINARY_INDEX_FILE
+        mapping = {key: value for key, value in self._load_binary_index(index).items() if value != path.name}
+        try: path.unlink()
+        except OSError: pass
+        self._save_binary_index(index, mapping)
+
+    def _remove_text_item_file(self, path: Path) -> None:
+        items = self._load_json_list(path)
+        if len(items) > 1:
+            self._write_json(path, items[1:])
+            self._save_text_hashes(path, path.with_name(path.name + self.TEXT_INDEX_SUFFIX), {self._hash_text(str(item)) for item in items[1:]})
+        else:
+            try: path.unlink()
+            except OSError: pass
+            index = path.with_name(path.name + self.TEXT_INDEX_SUFFIX)
+            if index.exists(): index.unlink()
 
     async def _get_dataset_lock(self, data_type: DataType, name: str) -> asyncio.Lock:
         key = (data_type.value, name)
@@ -280,8 +299,10 @@ class LocalDataService:
         dedup_hit = text_hash in hashes
         if not dedup_hit:
             items.append(saved_text)
+            if self.max_cache_items_per_api > 0:
+                items = items[-self.max_cache_items_per_api:]
             self._write_json(json_file, items)
-            hashes.add(text_hash)
+            hashes = {self._hash_text(str(item)) for item in items}
             self._save_text_hashes(json_file, index_file, hashes)
         elif not index_file.exists():
             self._save_text_hashes(json_file, index_file, hashes)
@@ -327,6 +348,15 @@ class LocalDataService:
         saved_path.write_bytes(data.binary)
 
         hash_to_file[binary_hash] = file_name
+        if self.max_cache_items_per_api > 0:
+            files = sorted(self._list_binary_files(save_dir), key=lambda path: path.stat().st_mtime)
+            while len(files) > self.max_cache_items_per_api:
+                old = files.pop(0)
+                old_hashes = {key for key, value in hash_to_file.items() if value == old.name}
+                for old_hash in old_hashes:
+                    hash_to_file.pop(old_hash, None)
+                try: old.unlink()
+                except OSError: pass
         self._save_binary_index(index_file, hash_to_file)
 
         logger.debug(

@@ -86,10 +86,11 @@ def test_chinese_configuration_schema_and_existing_values():
     assert p.config.data.max_media_mb==5
     schema=generate_plugin_config_schema(ApisConfig)
     assert len(schema['sections'])==3
-    assert sum(len(section['fields']) for section in schema['sections'].values())==10
+    assert sum(len(section['fields']) for section in schema['sections'].values())==14
     for section in schema['sections'].values():
         assert re.search(r'[\u4e00-\u9fff]',section['title'])
         assert all(re.search(r'[\u4e00-\u9fff]',field['label']) for field in section['fields'].values())
+        assert all(re.search(r'[\u4e00-\u9fff]',field['description']) for field in section['fields'].values())
 
 
 @pytest.mark.asyncio

@@ -61,8 +61,9 @@ class RemoteDataService:
         sensitive = {'key', 'apikey', 'api_key', 'token', 'secret', 'access_token', 'auth', 'cookie', 'password'}
         text = str(value)
         def replace(match):
-            return f'{match.group(1)}{match.group(2)}={'***' if unquote_plus(match.group(2)).lower() in sensitive else match.group(3)}'
-        text = re.sub(r'([?&])([^=&#]+)=([^&#s]*)', replace, text)
+            replacement = '***' if unquote_plus(match.group(2)).lower() in sensitive else match.group(3)
+            return f'{match.group(1)}{match.group(2)}={replacement}'
+        text = re.sub(r'([?&])([^=&#]+)=([^&#\s]*)', replace, text)
         sites = [self.site_mgr.match_entry(url, only_enabled=False)] if url else self.site_mgr.entries
         secrets = []
         for site in sites:
@@ -195,10 +196,9 @@ class RemoteDataService:
             result.raw_text = normalize_response_text(result.raw_text)
         return result
 
-    @staticmethod
-    def _build_test_reason(result: RequestResult) -> str:
+    def _build_test_reason(self, result: RequestResult, url: str = '') -> str:
         if result.error:
-            return result.error
+            return self.redact(result.error, url)
         if not result.status:
             return "No HTTP status"
         if result.status < 200 or result.status >= 300:
@@ -322,7 +322,7 @@ class RemoteDataService:
                         "status": None,
                         "content_type": "",
                         "final_url": "",
-                        "reason": str(result),
+                    "reason": self.redact(result, entry.url),
                         "preview": "",
                     }
                     continue
@@ -344,7 +344,7 @@ class RemoteDataService:
                     "status": result.status,  # type: ignore
                     "content_type": result.content_type or "",  # type: ignore
                     "final_url": result.final_url or "",  # type: ignore
-                    "reason": self._build_test_reason(result),  # type: ignore
+                    "reason": self._build_test_reason(result, entry.url),  # type: ignore
                     "preview": self._build_result_preview(result),  # type: ignore
                 }
 

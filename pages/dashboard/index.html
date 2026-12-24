@@ -191,6 +191,8 @@
                     <div class="site-filter-options" id="apiTypeFilterOptions"></div>
                   </div>
                 </div>
+                <label class="site-filter-option"><input type="checkbox" id="apiLlmFilter" onchange="renderApis()"><span>麦麦工具</span></label>
+                <select id="apiHealthFilter" class="select-input" onchange="renderApis()"><option value="">健康状态</option><option value="ok">最近可用</option><option value="failed">连续失败</option><option value="untested">未测试</option></select>
                 <select id="apiPageSize" class="select-input pager-size-select" onchange="onApiPageSizeChange(this.value)">
                   <option value="all" selected>ALL</option>
                   <option value="10">10</option>

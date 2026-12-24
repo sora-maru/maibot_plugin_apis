@@ -253,7 +253,7 @@ class ApisPlugin(MaiBotPlugin):
     async def apis_list_tools(self, **kwargs):
         if not self.ready or not self.config.trigger.enable_llm_tool:
             return {'enabled': False, 'message': '麦麦工具调用功能未开启'}
-        return {'enabled': True, 'apis': [{'name': e.name, 'type': e.type, 'params': e.params, 'description': e.url} for e in self.core.api_mgr.entries if e.enabled and e.valid and e.llm_exposed]}
+        return {'enabled': True, 'apis': [{'name': e.name, 'type': e.type, 'params': e.params, 'keywords': e.keywords, 'site': e.site} for e in self.core.api_mgr.entries if e.enabled and e.valid and e.llm_exposed]}
 
     @Tool('apis_call', description='调用一个已精选的 API', parameters={'api_name': {'type': 'string'}, 'params': {'type': 'object'}})
     async def apis_call(self, api_name: str, params: dict | str | None = None, **kwargs):
@@ -264,12 +264,27 @@ class ApisPlugin(MaiBotPlugin):
         if not entry or not (entry.enabled and entry.valid and entry.llm_exposed):
             return {'error': '接口不存在或未开放为麦麦工具'}
         context = kwargs.get('context') or kwargs
-        if not entry._allow_scope(user_id=str(context.get('user_id') or ''), group_id=str(context.get('group_id') or ''), session_id=str(context.get('session_id') or ''), is_admin=False):
+        user_id = str(context.get('user_id') or '')
+        is_admin = user_id in self.config.trigger.admin_users
+        if not entry._allow_scope(user_id=user_id, group_id=str(context.get('group_id') or ''), session_id=str(context.get('session_id') or ''), is_admin=is_admin):
             return {'error': '当前会话无权调用该接口'}
-        runtime = json.loads(params) if isinstance(params, str) else (params or {})
+        try:
+            runtime = json.loads(params) if isinstance(params, str) else (params or {})
+        except (TypeError, ValueError, json.JSONDecodeError):
+            return {'error': 'params 必须是合法 JSON 对象'}
+        if not isinstance(runtime, dict):
+            return {'error': 'params 必须是对象'}
         async with self.semaphore:
             result = await self.core.data_service.fetch(entry, use_local=False, save_data=False, runtime_params=runtime)
-        return result.final_text if result is not None and result.final_text is not None else {'error': '接口调用失败'}
+        if result is None:
+            return {'error': '接口调用失败'}
+        if entry.data_type.is_text:
+            return result.final_text or ''
+        target_stream_id = str(context.get('stream_id') or context.get('session_id') or '')
+        if not target_stream_id:
+            return {'error': '媒体接口需要提供 stream_id 或 session_id 会话上下文'}
+        await self.send_resource(result, target_stream_id)
+        return {'ok': True, 'sent': True, 'type': entry.type, 'message': f'已发送 {entry.name} 媒体结果'}
 
     @API('web_read', version='1')
     async def web_read(self, endpoint: str, payload: str = '{}'):

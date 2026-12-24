@@ -8,6 +8,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
-        with: {python-version: '3.12'}
-      - run: pip install -r requirements-tested.txt
+        with:
+          python-version: ${{ matrix.python-version }}
+      - run: pip install aiohttp beautifulsoup4 pydantic maibot-plugin-sdk pytest pytest-asyncio
       - run: pytest tests -q

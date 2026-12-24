@@ -3,6 +3,8 @@ from __future__ import annotations
 import json
 import sqlite3
 import threading
+from datetime import datetime, timezone
+import asyncio
 from pathlib import Path
 from typing import Any
 
@@ -291,7 +293,7 @@ class SQLiteDatabase:
         )
         changed_tables: list[str] = []
         try:
-            with self._connect() as conn:
+            with self._lock, self._connect() as conn:
                 if site_stats["changed"] or normalized_site_upserts or normalized_site_deletes:
                     self._apply_pool_table_batch(
                         conn,
@@ -368,6 +370,32 @@ class SQLiteDatabase:
         with self._connect() as conn:
             row = conn.execute("SELECT * FROM api_health WHERE name = ?", (name,)).fetchone()
         return dict(row) if row else None
+
+    def get_all_api_health(self) -> dict[str, dict[str, Any]]:
+        with self._connect() as conn:
+            return {str(row['name']): dict(row) for row in conn.execute('SELECT * FROM api_health')}
+
+    def record_api_health(self, name: str, *, ok: bool, latency_ms: int | None = None, error: str = '') -> None:
+        with self._lock, self._connect() as conn:
+            previous = conn.execute('SELECT consecutive_failures FROM api_health WHERE name = ?', (name,)).fetchone()
+            failures = 0 if ok else (int(previous[0]) if previous else 0) + 1
+            conn.execute('''INSERT INTO api_health(name,last_status,last_tested_at,last_latency_ms,last_error,consecutive_failures)
+                VALUES(?,?,?,?,?,?) ON CONFLICT(name) DO UPDATE SET last_status=excluded.last_status,last_tested_at=excluded.last_tested_at,last_latency_ms=excluded.last_latency_ms,last_error=excluded.last_error,consecutive_failures=excluded.consecutive_failures''',
+                (name, 'ok' if ok else 'failed', datetime.now(timezone.utc).isoformat(), latency_ms, str(error)[:500], failures))
+            conn.commit()
+
+    def prune_api_health(self, valid_names: list[str] | set[str]) -> None:
+        names = list(valid_names)
+        with self._lock, self._connect() as conn:
+            if names:
+                placeholders = ','.join('?' for _ in names)
+                conn.execute(f'DELETE FROM api_health WHERE name NOT IN ({placeholders})', names)
+            else:
+                conn.execute('DELETE FROM api_health')
+            conn.commit()
+
+    async def arecord_api_health(self, name: str, *, ok: bool, latency_ms: int | None = None, error: str = '') -> None:
+        await asyncio.to_thread(self.record_api_health, name, ok=ok, latency_ms=latency_ms, error=error)
 
     @staticmethod
     def _to_page_size(value: Any) -> int | str:

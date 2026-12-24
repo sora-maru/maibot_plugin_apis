@@ -363,7 +363,14 @@ function getDisplayedApiRows() {
   );
   const siteFilteredApis = filterApisBySite(searchedApis);
   const typeFilteredApis = filterApisByType(siteFilteredApis);
-  const sortedApis = sortApis(typeFilteredApis, sortState.api);
+  const llmFilter = document.getElementById("apiLlmFilter")?.checked;
+  const healthFilter = document.getElementById("apiHealthFilter")?.value || "";
+  const extraFilteredApis = typeFilteredApis.filter((api) => {
+    if (llmFilter && !api.llm_exposed) return false;
+    const status = api.health?.last_status || "untested";
+    return !healthFilter || status === healthFilter;
+  });
+  const sortedApis = sortApis(extraFilteredApis, sortState.api);
   const paged = PageHelpers.paginateItems(sortedApis, apiPage, apiPageSize);
   const pageItems = Array.isArray(paged.pageItems) ? paged.pageItems : [];
   return pageItems.map((item) => ({ ...item }));
